@@ -602,6 +602,10 @@ const EXTRA_ROW_CONFIG = {
     // codex_seven_day -> true -> 7d, which matches these windows exactly.
     codex_five_hour: { label: 'Codex (5h)', color: 'codex' },
     codex_seven_day: { label: 'Codex (7d)', color: 'codex' },
+    antigravity_gemini_five_hour: { label: 'Antigravity Gemini (5h)', color: 'antigravity' },
+    antigravity_gemini_seven_day: { label: 'Antigravity Gemini (7d)', color: 'antigravity' },
+    antigravity_other_five_hour: { label: 'Antigravity Claude/GPT (5h)', color: 'antigravity', hideWhenZero: true },
+    antigravity_other_seven_day: { label: 'Antigravity Claude/GPT (7d)', color: 'antigravity', hideWhenZero: true },
     extra_usage: { label: 'Extra Usage', color: 'extra' },
 };
 
@@ -685,6 +689,7 @@ function buildExtraRows(data) {
         if (!hasUtilization && !hasBalance) continue;
 
         const utilization = value.utilization || 0;
+        if (config.hideWhenZero && !(utilization > 0)) continue;
         const resetsAt = value.resets_at;
         const colorClass = config.color;
 
@@ -1483,6 +1488,8 @@ function renderChart(history) {
     const showOAuthApps = isExpanded && !!latestUsageData?.seven_day_oauth_apps;
     const showCodexFive = isExpanded && !!latestUsageData?.codex_five_hour;
     const showCodexSeven = isExpanded && !!latestUsageData?.codex_seven_day;
+    const showAgGeminiFive = isExpanded && !!latestUsageData?.antigravity_gemini_five_hour;
+    const showAgGeminiSeven = isExpanded && !!latestUsageData?.antigravity_gemini_seven_day;
     const showExtraUsage = isExpanded && !!latestUsageData?.extra_usage;
     const allValues = history.flatMap((entry) => {
         const values = [entry.session, entry.weekly];
@@ -1494,6 +1501,8 @@ function renderChart(history) {
         if (showOAuthApps) values.push(entry.oauthApps || 0);
         if (showCodexFive) values.push(entry.codexFive || 0);
         if (showCodexSeven) values.push(entry.codexSeven || 0);
+        if (showAgGeminiFive) values.push(entry.agGeminiFive || 0);
+        if (showAgGeminiSeven) values.push(entry.agGeminiSeven || 0);
         if (showExtraUsage) values.push(entry.extraUsage || 0);
         return values;
     });
@@ -1653,6 +1662,43 @@ function renderChart(history) {
                 label: 'Codex 7d',
                 data: history.map((entry) => ({ x: entry.timestamp, y: entry.codexSeven || 0 })),
                 borderColor: '#84cc16',
+                borderDash: [5, 3],
+                backgroundColor: 'transparent',
+                borderWidth: 2,
+                stepped: true,
+                pointRadius: 0,
+                pointHoverRadius: 3,
+                pointHitRadius: 10
+            });
+        }
+    }
+
+    // Antigravity Gemini 5h: solid Google blue. 7d: same hue, dashed, matching
+    // the Codex 5h/7d pairing above.
+    if (showAgGeminiFive) {
+        const agGeminiFiveData = history.map((entry) => entry.agGeminiFive || 0);
+        if (agGeminiFiveData.some((value) => value > 0)) {
+            datasets.push({
+                label: 'Antigravity Gemini 5h',
+                data: history.map((entry) => ({ x: entry.timestamp, y: entry.agGeminiFive || 0 })),
+                borderColor: '#4285f4',
+                backgroundColor: 'transparent',
+                borderWidth: 2,
+                stepped: true,
+                pointRadius: 0,
+                pointHoverRadius: 3,
+                pointHitRadius: 10
+            });
+        }
+    }
+
+    if (showAgGeminiSeven) {
+        const agGeminiSevenData = history.map((entry) => entry.agGeminiSeven || 0);
+        if (agGeminiSevenData.some((value) => value > 0)) {
+            datasets.push({
+                label: 'Antigravity Gemini 7d',
+                data: history.map((entry) => ({ x: entry.timestamp, y: entry.agGeminiSeven || 0 })),
+                borderColor: '#4285f4',
                 borderDash: [5, 3],
                 backgroundColor: 'transparent',
                 borderWidth: 2,

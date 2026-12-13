@@ -5,6 +5,7 @@ const Store = require('electron-store');
 const { fetchViaWindow, fetchMultipleViaWindow } = require('./src/fetch-via-window');
 const { normalizeUsageLimits } = require('./src/normalize-usage-limits');
 const { readCodexUsage } = require('./src/codex-usage');
+const { readAntigravityUsage } = require('./src/antigravity-usage');
 
 const GITHUB_OWNER = 'SlavomirDurej';
 const GITHUB_REPO = 'claude-usage-widget';
@@ -148,7 +149,9 @@ function storeUsageHistory(data) {
     oauthApps: data.seven_day_oauth_apps?.utilization || 0,
     extraUsage: data.extra_usage?.utilization || 0,
     codexFive: data.codex_five_hour?.utilization || 0,
-    codexSeven: data.codex_seven_day?.utilization || 0
+    codexSeven: data.codex_seven_day?.utilization || 0,
+    agGeminiFive: data.antigravity_gemini_five_hour?.utilization || 0,
+    agGeminiSeven: data.antigravity_gemini_seven_day?.utilization || 0
   });
 
   // Rotation: apply both time-based and count-based limits
@@ -1529,6 +1532,10 @@ ipcMain.handle('fetch-usage-data', async (event, options = {}) => {
     debugLog('[Conditional Polling] Skipping extended data - panel not visible');
   }
 
+  // Start Antigravity SSH query in parallel with the Claude fetch so it never
+  // adds latency beyond its own 20 s timeout and never rejects into this path.
+  const antigravityPromise = readAntigravityUsage().catch(() => ({}));
+
   // Fetch endpoints sequentially using a single reused BrowserWindow.
   // This reduces memory overhead compared to creating 3 separate windows.
   // Usage is always required; overage and prepaid are conditional based on UI state.
@@ -1594,6 +1601,23 @@ ipcMain.handle('fetch-usage-data', async (event, options = {}) => {
     }
     if (data.codex_seven_day == null && codex.codex_seven_day) {
       data.codex_seven_day = codex.codex_seven_day;
+    }
+  } catch {}
+
+  // Merge Google Antigravity usage windows fetched in parallel above. Same
+  // defensive pattern as Codex: never break the Claude path and never clobber
+  // a field the Claude payload already carries.
+  try {
+    const antigravity = await antigravityPromise;
+    for (const key of [
+      'antigravity_gemini_five_hour',
+      'antigravity_gemini_seven_day',
+      'antigravity_other_five_hour',
+      'antigravity_other_seven_day',
+    ]) {
+      if (data[key] == null && antigravity[key]) {
+        data[key] = antigravity[key];
+      }
     }
   } catch {}
 

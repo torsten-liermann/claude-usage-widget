@@ -692,6 +692,12 @@ body.theme-light .graph-btn.active {
     box-shadow: 0 0 10px rgba(132, 204, 22, 0.3);
 }
 
+/* Google Antigravity — Google blue (#4285f4) */
+.progress-fill.antigravity {
+    background: linear-gradient(90deg, #4285f4 0%, #669df6 100%);
+    box-shadow: 0 0 10px rgba(66, 133, 244, 0.3);
+}
+
 /* Threshold color overrides for warning and danger states */
 .progress-fill.warning {
     background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 100%);
@@ -769,6 +775,10 @@ body.theme-light .graph-btn.active {
 
 .timer-progress.codex {
     stroke: #84cc16;
+}
+
+.timer-progress.antigravity {
+    stroke: #4285f4;
 }
 
 .timer-text {
