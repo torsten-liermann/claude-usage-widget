@@ -25,6 +25,7 @@ This file is tracked in the repo and visible to everyone.
 | `feature/rc-update-check` | Notify pre-release (RC/beta) users when a newer pre-release ships, not just when a stable release does — GitHub's `/releases/latest` never returns pre-releases, so this was previously a dead end for RC testers; also fixes a numeric-vs-string comparison bug (`rc.10` vs `rc.9`) and a compact-mode window-sizing bug the update banner triggered |
 | `feature/antigravity-usage` | Add Google Antigravity quota rows, history and chart lines (Gemini 5h/7d, plus Claude/GPT 5h/7d when > 0%), fetched in parallel over SSH with 4-minute caching and 30-minute stale fallback |
 | `feature/codex-credits` | Show redeemable Codex CLI usage-limit resets as a text row in the expanded panel beneath the Codex rate-limit rows |
+| `feature/codex-app-server` | Query live Codex rate limits and reset credits from the local `codex app-server` over stdio in parallel with the Claude fetch, with caching and fallback to `~/.codex/sessions` rollout files |
 
 ---
 
@@ -57,6 +58,8 @@ This file is tracked in the repo and visible to everyone.
 - **Google Antigravity usage tracking:** Fetches Antigravity quota lines over SSH (`agy --mode auto -p /usage`) in parallel with the Claude usage fetch and merges them into the same payload shape (`antigravity_gemini_five_hour`, `antigravity_gemini_seven_day`, `antigravity_other_five_hour`, `antigravity_other_seven_day`) using a Google-blue palette. Results are cached in-memory for 4 minutes to avoid redundant SSH calls on manual refreshes, with a 30-minute stale fallback on transient errors so the Claude path is never blocked or broken. Expanded rows show Gemini 5h/7d unconditionally and hide the Claude/GPT rows at 0% to avoid noise; usage history and the chart track Gemini 5h (solid) and 7d (dashed) alongside the Codex lines.
 
 - **Codex CLI usage-limit resets:** Reads `payload.rate_limit_reset_credits` from the same newest `~/.codex/sessions` rollout event used for the Codex rate-limit windows (populated by the relay script; absent in native CLI events) and exposes it as `codex_reset_credits` (`{ available_count, next_expires_at, title }`; omitted when missing or invalid). Renders a text-only "Codex Resets" row directly beneath the Codex rows in the expanded panel when `available_count > 0` — showing `<n> available` and, when `next_expires_at` is present, `· expires <date/time>` formatted with the user's 12h/24h setting — without adding a compact-mode row, usage history field, or chart line.
+
+- **Live Codex usage via local app-server:** Queries `codex app-server` over stdio (`account/rateLimits/read`, read-only) in parallel with the Claude usage fetch via a new `src/codex-app-server.js` module, mapping the live response onto the existing `codex_five_hour`, `codex_seven_day`, and `codex_reset_credits` payload shapes via `src/codex-usage.js` (renderer unchanged). Deduplicates overlapping calls, caches the last non-empty result for 4 minutes with a 30-minute stale fallback on failures, enforces a 30-second timeout with graceful stdin close and a 5-second process-tree kill fallback, and falls back to `~/.codex/sessions` rollout files whenever the live query yields no data.
 
 
 *Add new entries above this line as additional branches are staged.*

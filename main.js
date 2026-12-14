@@ -5,6 +5,7 @@ const Store = require('electron-store');
 const { fetchViaWindow, fetchMultipleViaWindow } = require('./src/fetch-via-window');
 const { normalizeUsageLimits } = require('./src/normalize-usage-limits');
 const { readCodexUsage } = require('./src/codex-usage');
+const { readCodexLive } = require('./src/codex-app-server');
 const { readAntigravityUsage } = require('./src/antigravity-usage');
 
 const GITHUB_OWNER = 'SlavomirDurej';
@@ -1532,9 +1533,11 @@ ipcMain.handle('fetch-usage-data', async (event, options = {}) => {
     debugLog('[Conditional Polling] Skipping extended data - panel not visible');
   }
 
-  // Start Antigravity SSH query in parallel with the Claude fetch so it never
-  // adds latency beyond its own 20 s timeout and never rejects into this path.
+  // Start Antigravity SSH query and local Codex app-server query in parallel
+  // with the Claude fetch so neither adds latency beyond its own timeout and
+  // neither can reject into this path.
   const antigravityPromise = readAntigravityUsage().catch(() => ({}));
+  const codexLivePromise = readCodexLive().catch(() => ({}));
 
   // Fetch endpoints sequentially using a single reused BrowserWindow.
   // This reduces memory overhead compared to creating 3 separate windows.
@@ -1591,12 +1594,17 @@ ipcMain.handle('fetch-usage-data', async (event, options = {}) => {
   normalizeUsageLimits(data);
 
   // Merge local Codex CLI (ChatGPT) usage windows and redeemable reset credits
-  // as codex_five_hour / codex_seven_day / codex_reset_credits. Read from
-  // ~/.codex/sessions — independent of the Claude account, so it must never
-  // break the Claude path (try/catch) and must never clobber a field the
-  // Claude payload already carries (defensive null-check).
+  // as codex_five_hour / codex_seven_day / codex_reset_credits. Prefer live
+  // data from the local Codex app-server started in parallel above; fall back
+  // to ~/.codex/sessions rollout files when the live query yields nothing.
+  // Independent of the Claude account, so it must never break the Claude path
+  // (try/catch) and must never clobber a field the Claude payload already
+  // carries (defensive null-check).
   try {
-    const codex = readCodexUsage();
+    const liveCodex = await codexLivePromise;
+    const codex = liveCodex && Object.keys(liveCodex).length > 0
+      ? liveCodex
+      : readCodexUsage();
     if (data.codex_five_hour == null && codex.codex_five_hour) {
       data.codex_five_hour = codex.codex_five_hour;
     }
