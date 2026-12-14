@@ -1590,10 +1590,11 @@ ipcMain.handle('fetch-usage-data', async (event, options = {}) => {
   // truth. Must run before storeUsageHistory() and before `return data`.
   normalizeUsageLimits(data);
 
-  // Merge local Codex CLI (ChatGPT) usage windows as codex_five_hour /
-  // codex_seven_day. Read from ~/.codex/sessions — independent of the Claude
-  // account, so it must never break the Claude path (try/catch) and must never
-  // clobber a field the Claude payload already carries (defensive null-check).
+  // Merge local Codex CLI (ChatGPT) usage windows and redeemable reset credits
+  // as codex_five_hour / codex_seven_day / codex_reset_credits. Read from
+  // ~/.codex/sessions — independent of the Claude account, so it must never
+  // break the Claude path (try/catch) and must never clobber a field the
+  // Claude payload already carries (defensive null-check).
   try {
     const codex = readCodexUsage();
     if (data.codex_five_hour == null && codex.codex_five_hour) {
@@ -1601,6 +1602,9 @@ ipcMain.handle('fetch-usage-data', async (event, options = {}) => {
     }
     if (data.codex_seven_day == null && codex.codex_seven_day) {
       data.codex_seven_day = codex.codex_seven_day;
+    }
+    if (data.codex_reset_credits == null && codex.codex_reset_credits) {
+      data.codex_reset_credits = codex.codex_reset_credits;
     }
   } catch {}
 

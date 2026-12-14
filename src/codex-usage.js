@@ -17,6 +17,8 @@
 //   payload.type === "token_count" and payload.rate_limits. rate_limits holds
 //   up to two windows named primary/secondary, each with used_percent (number),
 //   resets_at (Unix SECONDS) and (in current CLI versions) window_minutes.
+//   Synthetic relay events may also carry payload.rate_limit_reset_credits
+//   ({ available_count, next_expires_at, title }) next to rate_limits.
 //
 // IMPORTANT: primary/secondary is NOT a stable 5h/weekly mapping. Verified
 // against real local data, current Codex CLI puts the WEEKLY window under
@@ -87,14 +89,49 @@ function normalizeCodexWindow(windowData, nowMs) {
   return { utilization: windowData.used_percent, resets_at: null };
 }
 
+// Normalize payload.rate_limit_reset_credits onto
+// { available_count, next_expires_at, title }. Returns null when the field is
+// absent or available_count is not a finite number >= 0, so native Codex CLI
+// events (which never carry rate_limit_reset_credits) omit codex_reset_credits.
+// next_expires_at is converted from Unix SECONDS to an ISO string like the
+// rate-limit windows (or null when absent/invalid); title defaults to null.
+function normalizeCodexResetCredits(resetCreditsData) {
+  if (!resetCreditsData || typeof resetCreditsData !== 'object') return null;
+
+  const rawCount = resetCreditsData.available_count;
+  if (typeof rawCount !== 'number' || !Number.isFinite(rawCount) || rawCount < 0) return null;
+
+  let nextExpiresAt = null;
+  if (typeof resetCreditsData.next_expires_at === 'number' && Number.isFinite(resetCreditsData.next_expires_at)) {
+    const expiresDate = new Date(resetCreditsData.next_expires_at * 1000);
+    if (!Number.isNaN(expiresDate.getTime())) {
+      nextExpiresAt = expiresDate.toISOString();
+    }
+  }
+
+  const title = typeof resetCreditsData.title === 'string' && resetCreditsData.title.length > 0
+    ? resetCreditsData.title
+    : null;
+
+  return {
+    available_count: Math.floor(rawCount),
+    next_expires_at: nextExpiresAt,
+    title,
+  };
+}
+
 /**
- * Read the newest Codex rate-limit windows from the local session rollouts.
+ * Read the newest Codex rate-limit windows and redeemable usage-limit reset
+ * credits from the local session rollouts.
  *
  * @param {string} [baseDir] sessions root; defaults to ~/.codex/sessions.
  *   The parameter exists only for tests.
  * @returns {Object} {} when nothing usable is found, otherwise an object with
- *   any subset of { codex_five_hour, codex_seven_day }, each
- *   { utilization: <number>, resets_at: <ISO string|null> }.
+ *   any subset of:
+ *   - codex_five_hour / codex_seven_day:
+ *     { utilization: <number>, resets_at: <ISO string|null> }
+ *   - codex_reset_credits:
+ *     { available_count: <number>, next_expires_at: <ISO string|null>, title: <string|null> }
  */
 function readCodexUsage(baseDir) {
   // Whole-function guard: a corrupt directory or unexpected fs error must never
@@ -104,7 +141,7 @@ function readCodexUsage(baseDir) {
     if (!fs.existsSync(root)) return {};
 
     const nowMs = Date.now();
-    let newest = null; // { timestamp, rateLimits }
+    let newest = null; // { timestamp, rateLimits, resetCredits }
 
     for (let dayOffset = 0; dayOffset < CODEX_LOOKBACK_DAYS; dayOffset += 1) {
       const day = new Date(nowMs - dayOffset * 86400000);
@@ -147,7 +184,11 @@ function readCodexUsage(baseDir) {
           if (!timestamp) continue;
 
           if (!newest || timestamp > newest.timestamp) {
-            newest = { timestamp, rateLimits: payload.rate_limits };
+            newest = {
+              timestamp,
+              rateLimits: payload.rate_limits,
+              resetCredits: payload.rate_limit_reset_credits,
+            };
           }
         }
       }
@@ -159,8 +200,10 @@ function readCodexUsage(baseDir) {
     const result = {};
     const five = normalizeCodexWindow(slots.codex_five_hour, nowMs);
     const seven = normalizeCodexWindow(slots.codex_seven_day, nowMs);
+    const resetCredits = normalizeCodexResetCredits(newest.resetCredits);
     if (five) result.codex_five_hour = five;
     if (seven) result.codex_seven_day = seven;
+    if (resetCredits) result.codex_reset_credits = resetCredits;
     return result;
   } catch (error) {
     return {};
@@ -200,4 +243,4 @@ function assignWindowSlots(rateLimits) {
   return slots;
 }
 
-module.exports = { readCodexUsage, getCodexDayDirectory, normalizeCodexWindow, assignWindowSlots };
+module.exports = { readCodexUsage, getCodexDayDirectory, normalizeCodexWindow, normalizeCodexResetCredits, assignWindowSlots };

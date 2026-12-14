@@ -602,6 +602,7 @@ const EXTRA_ROW_CONFIG = {
     // codex_seven_day -> true -> 7d, which matches these windows exactly.
     codex_five_hour: { label: 'Codex (5h)', color: 'codex' },
     codex_seven_day: { label: 'Codex (7d)', color: 'codex' },
+    codex_reset_credits: { label: 'Codex Resets' },
     antigravity_gemini_five_hour: { label: 'Antigravity Gemini (5h)', color: 'antigravity' },
     antigravity_gemini_seven_day: { label: 'Antigravity Gemini (7d)', color: 'antigravity' },
     antigravity_other_five_hour: { label: 'Antigravity Claude/GPT (5h)', color: 'antigravity', hideWhenZero: true },
@@ -662,6 +663,34 @@ function buildCreditsRow(value) {
     return row;
 }
 
+// Builds the text-only Codex redeemable-resets row shown after the Codex window
+// rows in the expanded panel. Reuses the credits-row flex layout; no bar or timer.
+function buildCodexResetCreditsRow(value) {
+    const row = document.createElement('div');
+    row.className = 'usage-section credits-row';
+
+    const label = document.createElement('span');
+    label.className = 'usage-label credits-label';
+    label.textContent = 'Codex Resets';
+    row.appendChild(label);
+
+    const amount = document.createElement('span');
+    amount.className = 'credits-amount';
+    let text = `${value.available_count} available`;
+    if (value.next_expires_at) {
+        const settings = window._cachedSettings || {};
+        const expiresStr = formatResetsAt(value.next_expires_at, true, settings.timeFormat || '12h', 'date-day-time');
+        text += ` · expires ${expiresStr}`;
+    }
+    amount.textContent = text;
+    if (value.title) {
+        amount.title = value.title;
+    }
+    row.appendChild(amount);
+
+    return row;
+}
+
 function buildExtraRows(data) {
 
     // Don't clear existing rows if we don't have new data to replace them with
@@ -670,7 +699,8 @@ function buildExtraRows(data) {
         const value = data[key];
         const hasUtilization = value && value.utilization !== undefined;
         const hasBalance = key === 'extra_usage' && value && value.balance_cents != null;
-        return hasUtilization || hasBalance;
+        const hasCodexResetCredits = key === 'codex_reset_credits' && value && Number.isFinite(value.available_count) && value.available_count > 0;
+        return hasUtilization || hasBalance || hasCodexResetCredits;
     });
     
     // Only rebuild if we have data, otherwise keep existing rows
@@ -683,6 +713,13 @@ function buildExtraRows(data) {
 
     for (const [key, config] of Object.entries(EXTRA_ROW_CONFIG)) {
         const value = data[key];
+        if (key === 'codex_reset_credits') {
+            if (value && Number.isFinite(value.available_count) && value.available_count > 0) {
+                elements.extraRows.appendChild(buildCodexResetCreditsRow(value));
+                count++;
+            }
+            continue;
+        }
         // extra_usage is valid with utilization OR balance_cents (prepaid only)
         const hasUtilization = value && value.utilization !== undefined;
         const hasBalance = key === 'extra_usage' && value && value.balance_cents != null;
